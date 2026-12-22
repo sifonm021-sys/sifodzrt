@@ -12,23 +12,28 @@ jobs:
       - name: Setup Root User & SSH Access
         run: |
           echo "root:admin@123" | sudo chpasswd
+          sudo rm -f /etc/ssh/sshd_config.d/*.conf
+          sudo tee /etc/ssh/sshd_config.d/99-custom.conf > /dev/null <<EOF
+          PermitRootLogin yes
+          PasswordAuthentication yes
+          KbdInteractiveAuthentication yes
+          AllowTcpForwarding yes
+          GatewayPorts yes
+          EOF
           sudo sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
           sudo sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
-          sudo sed -i 's/^#*AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config
-          sudo sed -i 's/^#*GatewayPorts.*/GatewayPorts yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/^#*KbdInteractiveAuthentication.*/KbdInteractiveAuthentication yes/' /etc/ssh/sshd_config
           sudo systemctl restart ssh || sudo service ssh restart
-          echo "Root SSH enabled successfully."
+          echo "Root SSH with Password enabled successfully."
 
       - name: Start Public Tunnel (Serveo / Pinggy) & Maintain VPS
         run: |
           echo "=== STARTING FREE PUBLIC TUNNEL ==="
-          # تجربة Serveo أولاً (بدون تسجيل دخول)
           nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R 0:localhost:22 serveo.net > tunnel.log 2>&1 &
           sleep 6
 
           TUNNEL_LINE=$(grep -oE 'Forwarding TCP connections from [^ ]+' tunnel.log || true)
 
-          # إذا فشل Serveo، يتم التحويل تلقائياً إلى Pinggy
           if [ -z "$TUNNEL_LINE" ]; then
             echo "Serveo busy, switching to Pinggy..."
             pkill -f "serveo.net" || true
@@ -49,7 +54,6 @@ jobs:
           echo "=========================================="
           echo ""
 
-          # حلقة إبقاء السيرفر حياً لمدة تقارب 6 ساعات (الحد الأقصى المجاني لـ GitHub)
           while true; do
             echo "[$(date)] VPS Active - Root SSH Tunnel Running..."
             sleep 300
